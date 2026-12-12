@@ -1,12 +1,19 @@
 \documentclass[aspectratio=169]{beamer}
 
-% \graphicspath{{figs}}  % your figures here
+\graphicspath{{figures/}}
 
+\usepackage[T2A]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[russian]{babel}
 \usepackage{cmap}
 \usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
 \usepackage{array}
-\usepackage{multicol}
+\usepackage{multirow}
 \usepackage{booktabs}
+\usepackage{makecell}
 \usepackage{csquotes}
 \usepackage{amssymb,amsfonts,amsmath}
 
@@ -19,100 +26,260 @@
 \setbeamerfont{author}{size=\normalsize}
 \setbeamerfont{institute}{size=\normalsize}
 \setbeamerfont{date}{size=\normalsize}
+\setbeamerfont{frametitle}{size=\large}
 
-\title{Title}
+% Цвета совпадают с рисунками статьи (code/config.py).
+\definecolor{cmega}{HTML}{F47230}
+\definecolor{croad}{HTML}{00B894}
+\definecolor{cgwn}{HTML}{257DE0}
+\definecolor{cgray}{HTML}{666666}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\MAE}{\operatorname{MAE}}
+\newcommand{\AGCN}{\operatorname{AGCN}}
+\newcommand{\Tk}{\mathcal{T}}
+\newcommand{\ms}[2]{\makecell{$#1$\\[-3pt]{\tiny$\pm#2$}}}
+
+% Заметки докладчика: \note{} у каждого слайда. Показать их в PDF:
+% \setbeameroption{show notes on second screen=right}
+
+\title{Дорожный граф в~рекуррентной модели прогноза трафика с~обучаемым графом}
 \author{
-    Name Surname\\
-    Consultant: Name Surname, PhD/DSc\\
-    Expert: Name Surname, PhD/DSc
+    Павленко Иван Александрович\\
+    Научный руководитель: Китов Виктор Владимирович
 }
 \institute{
-    Course: My first scientific paper\\
-    Intelligent Systems Department, MIPT
+    Курс <<Моя первая научная статья>>\\
+    МГУ имени М.\,В.~Ломоносова, ВМК, кафедра ММП
 }
-\date{Date}
+\date{Москва, 2026}
 
 \begin{document}
 
+%----------------------------------------------------------------------
 \begin{frame}
     \thispagestyle{empty}
     \maketitle
 \end{frame}
-
-\begin{frame}{Title or a main part of it}
-    Couple of motivational sentences ...
-    \begin{block}{Goal}
-        Investigate ... 
+\note{
+Главное сообщение доклада: дорожный граф снижает ошибку модели MegaCRN, которая строит граф сама
+по данным, и выигрыш растёт с горизонтом прогноза. Проверка сделана на датасете METR-LA.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Прогноз скорости на час вперёд по показаниям 207 датчиков}
+    \noindent{\small По скоростям за последний час на всех датчиках требуется предсказать скорость
+    на каждом датчике на следующий час с шагом 5 минут.}
+    \begin{center}
+        \includegraphics[width=0.76\linewidth]{task_series_a.pdf}
+    \end{center}
+    \vspace{-1.5ex}
+    {\small METR-LA, 19 июня 2012. Падение скорости у датчика Б доходит до датчика А выше по потоку
+    через 30 минут, и в момент прогноза его видно только по соседу.}
+\end{frame}
+\note{
+На графике настоящие показания двух соседних датчиков на шоссе Лос-Анджелеса утром рабочего дня,
+движение идёт от датчика А к датчику Б. В 7:15 скорость падает у Б, а через полчаса затор доходит
+до А. В момент прогноза, 7:30, у А падения ещё нет, и предсказать его можно только по соседу.
+Поэтому датчики рассматривают как вершины графа, а прогноз как задачу на графе.
+Вероятный вопрос: почему именно скорость? Ответ: METR-LA содержит только скорость, это стандартный
+датасет для этой задачи.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Новые модели прогноза трафика отказались от дорожного графа}
+    \noindent{\small Модели различаются тем, откуда берут граф связей между датчиками.}
+    \vspace{1ex}
+    \begin{center}
+    \small
+    \begin{tabular}{@{}llcc@{}}
+        \toprule
+        Модель & Год & Дорожный граф & Обучаемый граф \\
+        \midrule
+        DCRNN & 2018 & да & нет \\
+        Graph WaveNet & 2019 & да & да \\
+        AGCRN & 2020 & нет & да \\
+        D2STGNN & 2022 & да & динамический \\
+        MegaCRN & 2023 & \textbf{нет} & из банка прототипов \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \vspace{1ex}
+    Польза дорожного графа измерялась в основном для простых обучаемых графов,
+    и разброс между запусками при этом не оценивался.
+\end{frame}
+\note{
+Ранние модели брали граф из дорожной сети: веса рёбер считаются по расстоянию вдоль дорог, и граф
+знает направление движения. Поздние модели учат граф по данным, а MegaCRN дорожный граф не
+использует. Абляции Graph WaveNet и STGCGRN расходятся в выводах, а эффекты в них порядка разброса
+от случайной инициализации, который в этих работах на METR-LA не оценивался.
+Вероятный вопрос: почему MegaCRN? Ответ: у неё самый сложный обучаемый граф из рассмотренных,
+и дорожного графа в ней нет.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Проверяется, уменьшает ли дорожный граф ошибку MegaCRN}
+    По истории $X_t\in\R^{12\times 207}$ (12 шагов по 5 минут, 207 датчиков) и матрице дорожной
+    связности $A\in\R^{207\times207}$ модель строит прогноз
+    \[
+        \widehat Y_t=f_\theta(X_t;\,A)\in\R^{12\times 207}.
+    \]
+    Качество измеряется средней абсолютной ошибкой $\MAE$ (миль/ч) на тесте по непропущенным
+    значениям, чекпойнт $\widehat\theta_s$ выбирается по минимуму $\MAE$ на валидации.
+    \begin{block}{Гипотеза}
+        Если добавить в MegaCRN свёртку по дорожному графу, средняя по трём сидам
+        $\MAE$ на тесте станет меньше, чем у исходной MegaCRN.
     \end{block}
-    \begin{block}{Problem}
-        Put the brief idea here ...
+\end{frame}
+\note{
+Модель получает скорости за последний час, двенадцать шагов по пять минут на 207 датчиках, и матрицу
+дорожной связности A. MAE считается в милях в час по непропущенным значениям. Каждая модель
+обучается с тремя сидами, средние сравниваются критерием Уэлча, а ориентир величины эффекта, около
+0.06 MAE, взят из абляции Graph WaveNet.
+Вероятный вопрос: почему MAE? Ответ: она в милях в час и меньше зависит от редких крупных ошибок,
+RMSE и MAPE тоже посчитаны.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Модификация добавляет в кодировщик MegaCRN ветвь по дорожному графу}
+    \begin{center}
+    \resizebox{0.8\linewidth}{!}{%
+    \begin{tikzpicture}[font=\small,
+      box/.style={draw,rounded corners=2pt,align=center,minimum height=7mm,inner sep=3pt},
+      new/.style={box,draw=croad!80!black,fill=croad!15,thick},
+      ar/.style={-{Latex[length=2mm]}}]
+    \node[box] (u) at (0,0) {вход и состояние\\$U\in\R^{207\times 65}$};
+    \node[box] (phi) at (7.6,2.5) {банк прототипов $\to$ обучаемый граф $\widetilde P_1,\widetilde P_2$};
+    \node[box] (learn) at (7.6,1.2) {исходная свёртка\\$\AGCN(U)$};
+    \node[box] (a) at (7.6,-2.5) {дорожный граф $A$ $\to P_f,\ P_b$};
+    \node[new] (road) at (7.6,-1.2) {новая ветвь\\$W^{\mathrm{road}}=0$ при старте};
+    \node[circle,draw,inner sep=1pt] (plus) at (10.0,0) {$+$};
+    \node[box] (gru) at (12.0,0) {гейты GRU\\$\to$ новое состояние};
+    \draw[ar] (u.north) |- (learn.west);
+    \draw[ar] (u.south) |- (road.west);
+    \draw[ar] (phi) -- (learn);
+    \draw[ar] (a) -- (road);
+    \draw[ar] (learn.east) -| (plus.north);
+    \draw[ar] (road.east) -| (plus.south);
+    \draw[ar] (plus) -- (gru);
+    \end{tikzpicture}}
+    \end{center}
+    \vspace{-1ex}
+    \[
+        Z(U)=\AGCN(U)+\sum_{P\in\{P_f,P_b\}}\ \sum_{k=1}^{2}\Tk_k(P)\,U\,W^{\mathrm{road}}_{P,k}
+    \]
+    {\small $P_f$, $P_b$ задают переходы по направлению дорог и против него, $\Tk_1(P)=P$,
+    $\Tk_2(P)=2P^2-I$. Ветвь добавляет 49\,920 весов (+12.8\,\%), и при $W^{\mathrm{road}}=0$
+    модификация совпадает с MegaCRN.\par}
+\end{frame}
+\note{
+Обучаемый граф MegaCRN восстанавливает связи по сходству скоростей, а дорожный граф говорит,
+какие датчики соединены дорогой и в каком направлении идёт поток. Ветвь использует тот же базис
+Чебышёва, что и MegaCRN, но по фиксированным матрицам дорожного графа и со своими весами, как
+в Graph WaveNet. Новые веса начинаются с нуля, поэтому в начале обучения модификация совпадает
+с MegaCRN. Остальная модель не меняется.
+Вероятный вопрос: почему не в декодировщик? Ответ: декодировщик стартует из состояния кодировщика,
+а вариант с ветвью в декодировщике оставлен на будущее.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Модификация снижает MAE MegaCRN, значимо на 30 и 60 минутах}
+    \noindent{\small METR-LA, разбиение по времени 70/10/20, тест, миль/ч (MAPE в \%), среднее $\pm$ SD по трём сидам. Жирным выделено лучшее значение, подчёркнуто лучшее в семействе MegaCRN.}
+    \vspace{1ex}
+    \begin{center}
+    \footnotesize
+    \setlength{\tabcolsep}{3.5pt}
+    \begin{tabular}{@{}lccccccr@{}}
+        \toprule
+        Модель & MAE 15 мин & MAE 30 мин & MAE 60 мин & MAE & RMSE & MAPE & Параметры \\
+        \midrule
+        Последнее наблюдение & 4.017 & 5.094 & 6.795 & 5.140 & 11.268 & 12.34 & 0 \\
+        Graph WaveNet & \ms{2.696}{0.013} & \ms{3.083}{0.017} & \ms{3.540}{0.015} & \ms{3.047}{0.014} & \ms{6.153}{0.014} & \ms{8.17}{0.08} & 309\,400 \\
+        D2STGNN & \ms{\mathbf{2.558}}{0.011} & \ms{\mathbf{2.909}}{0.016} & \ms{\mathbf{3.347}}{0.024} & \ms{\mathbf{2.875}}{0.014} & \ms{\mathbf{5.888}}{0.031} & \ms{\mathbf{7.80}}{0.06} & 391\,962 \\
+        \addlinespace
+        MegaCRN & \ms{2.639}{0.011} & \ms{3.045}{0.017} & \ms{3.519}{0.025} & \ms{3.004}{0.016} & \ms{6.150}{0.059} & \ms{8.06}{0.15} & 388\,761 \\
+        \textcolor{croad!70!black}{Модификация MegaCRN} & \ms{\underline{2.627}}{0.009} & \ms{\underline{3.003}}{0.015} & \ms{\underline{3.396}}{0.020} & \ms{\underline{2.954}}{0.014} & \ms{\underline{6.025}}{0.054} & \ms{\underline{7.87}}{0.14} & 438\,681 \\
+        \bottomrule
+    \end{tabular}
+    \end{center}
+    \vspace{0.5ex}
+    {\small Разность средних MAE модификации и MegaCRN по всем горизонтам $-0.050$, 95\,\%
+    интервал $[-0.084;\,-0.016]$, $p=0.015$ (критерий Уэлча).}
+\end{frame}
+\note{
+Обученные модели в 1.7--1.8 раза точнее прогноза последним наблюдением. Средние модификации ниже,
+чем у MegaCRN, во всех столбцах, но на 15 минутах разность MAE не значима ($p=0.21$), значима она
+на 30 и 60 минутах. Для RMSE и MAPE разности в пределах разброса трёх сидов ($p$ около 0.05
+и 0.18). На часовом горизонте модификация приближается к D2STGNN: 3.396 против 3.347.
+Плата за это 49\,920 весов и около десяти процентов времени эпохи.
+Вероятный вопрос: почему D2STGNN лучше? Ответ: у неё дорожный граф уже есть, плюс отдельная
+диффузионная составляющая, и вычислительно она тяжелее.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Выигрыш от дорожного графа растёт с горизонтом прогноза}
+    \noindent{\small Снижение MAE модификацией относительно MegaCRN на тесте. Столбцы показывают
+    разность средних, точки разность при каждом сиде, над столбцами снижение в процентах.}
+    \vspace{-1ex}
+    \begin{center}
+    \begin{tikzpicture}
+    \begin{axis}[
+        width=0.72\linewidth, height=0.6\textheight,
+        ybar, bar width=28pt, ymin=0, ymax=0.14,
+        symbolic x coords={15 мин,30 мин,60 мин}, xtick=data,
+        enlarge x limits=0.3,
+        ylabel={снижение MAE, миль/ч},
+        ytick={0,0.05,0.1},
+        clip=false,
+        yticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2},
+        ymajorgrids, grid style={gray!25},
+        axis lines*=left, tick style={draw=none},
+        tick label style={font=\footnotesize}, label style={font=\footnotesize},
+        nodes near coords={},
+    ]
+    \addplot[fill=croad!70, draw=none] coordinates {(15 мин,0.012) (30 мин,0.042) (60 мин,0.123)};
+    \addplot[only marks, mark=*, mark size=1.8pt, color=black!75, forget plot]
+        coordinates {(15 мин,0.010) (15 мин,0.013) (15 мин,0.013)
+                     (30 мин,0.040) (30 мин,0.044) (30 мин,0.042)
+                     (60 мин,0.118) (60 мин,0.127) (60 мин,0.124)};
+    \node[font=\footnotesize, anchor=south] at (axis cs:15 мин,0.017) {0.5\,\%};
+    \node[font=\footnotesize, anchor=south] at (axis cs:30 мин,0.048) {1.4\,\%};
+    \node[font=\footnotesize, anchor=south] at (axis cs:60 мин,0.130) {3.5\,\%};
+    \end{axis}
+    \end{tikzpicture}
+    \end{center}
+    На 15 минутах разность не значима ($p=0.21$), на 30 и 60 минутах значима
+    ($p=0.035$ и $p=0.003$). С ростом горизонта прогноз больше зависит от соседей датчика,
+    и сведения о связях между датчиками дают больше.
+\end{frame}
+\note{
+На 15 минутах MAE снижается на 0.5 процента, и это различие статистически не значимо, на 30 на
+1.4 процента, на 60 на 3.5 процента, с 3.519 до 3.396. Точки отдельных сидов лежат близко
+к столбцам, так что рост с горизонтом есть при каждом сиде. На 15 минутах скорость почти
+полностью определяется собственной историей датчика, и сведения о соседях мало что добавляют.
+Через час прогноз больше зависит от того, что происходит на соседних участках, как в примере со
+второго слайда, поэтому любые сведения о связях между датчиками полезнее на дальнем горизонте,
+и дорожный граф здесь не исключение.
+Вероятный вопрос: почему пользу даёт именно дорожный граф, если у MegaCRN есть свой граф?
+Ответ: это в работе не проверялось. Дорожный граф задаёт направление движения и не требует
+обучения, но какое из этих свойств даёт выигрыш, пока неизвестно.
+}
+%----------------------------------------------------------------------
+\begin{frame}{Дорожный граф полезен модели с обучаемым графом}
+    \begin{block}{Главный вывод}
+        Ветвь свёртки по дорожному графу снижает ошибку MegaCRN, и выигрыш растёт с горизонтом
+        прогноза: от 0.5\,\% на 15 минутах до 3.5\,\% на 60 минутах.
     \end{block}
-    \begin{block}{Solution}
-        Your results appears twice, as a promise here and as a contribution later ...
-        \begin{enumerate}[1)]
-            \item Set ...
-            \item Put ...
-            \item Get ...
-        \end{enumerate}
-    \end{block}
-\end{frame}
-
-\begin{frame}{One-slide talk}
-    What the audience sees on the figure.
-    \begin{columns}
-    \begin{column}{0.5\textwidth}
-        \begin{enumerate}[1)]
-            \item Notation
-            \item Subjects
-        \end{enumerate}
-    \end{column}
-        \begin{column}{0.5\textwidth}
-            \begin{figure}[h]
-                \centering
-                \includegraphics[width=0.8\textwidth]{example-image}
-                \caption{Caption}
-            \end{figure}    
-        \end{column}
-    \end{columns}
-    What are the consequences?
-\end{frame}
-
-\begin{frame}{Problem statement}
-    Given a dataset $\mathfrak{D} = \left\{ (\mathbf{x}_i, y_i) \right\}_{i=1}^{N}$ ...
-\end{frame}
-
-\begin{frame}{Solution}
-    We propose ...
-\end{frame}
-
-\begin{frame}{Experiments}
-    We consider a MNIST dataset ...
-    \begin{columns}
-        \begin{column}{0.5\textwidth}
-            \begin{figure}[h]
-                \centering
-                \includegraphics[width=0.7\textwidth]{example-image-a}
-                \caption{Caption A}
-            \end{figure}    
-        \end{column}
-        \begin{column}{0.5\textwidth}
-            \begin{figure}[h]
-                \centering
-                \includegraphics[width=0.7\textwidth]{example-image-b}
-                \caption{Caption B}
-            \end{figure}    
-        \end{column}
-    \end{columns}
-    Results show ...
-\end{frame}
-
-\begin{frame}{Conclusion}
-    \begin{enumerate}[1)]
-        \item We consider a problem ...
-        \item We propose ...
-        \item Experiments show ...
-        \item Our method outperforms ...
+    \vspace{1.5ex}
+    \begin{enumerate}
+        \item Рост выигрыша согласуется с тем, что с увеличением горизонта прогноз больше зависит
+              от соседей датчика, чем от его собственной истории.
+        \item Ветвь добавляет 12.8\,\% весов и около 10\,\% времени эпохи.
+        \item Дальше: датасеты PEMS-BAY и PEMS08, ветвь в декодировщике с порядком
+              свёртки по дорожному графу, растущим с шагом прогноза.
     \end{enumerate}
 \end{frame}
+\note{
+Ещё раз главное: дорожный граф снижает ошибку модели, которая строит граф сама, и выигрыш растёт
+с горизонтом прогноза, потому что на дальнем горизонте прогноз больше опирается на соседей
+датчика. Раз выигрыш растёт с шагом прогноза, следующий шаг состоит в ветви по дорожному графу
+в декодировщике, где порядок свёртки зависит от номера шага прогноза.
+Вероятный вопрос: обобщается ли результат на другие датасеты? Ответ: проверен один датасет, и
+PEMS-BAY с PEMS08 стоят первыми в планах.
+}
 
-\end{document} 
+\end{document}
