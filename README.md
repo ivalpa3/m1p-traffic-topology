@@ -9,7 +9,7 @@
 <table>
     <tr>
         <td align="left"> <b> Author </b> </td>
-        <td> Name Surname </td>
+        <td> Павленко Иван Александрович </td>
     </tr>
     <tr>
         <td align="left"> <b> Consultant </b> </td>
@@ -38,7 +38,7 @@ If you find our work helpful, please cite us.
 ```BibTeX
 @article{citekey,
     title={Title},
-    author={Name Surname, Name Surname (consultant), Name Surname (advisor)},
+    author={Павленко Иван Александрович, Name Surname (consultant), Name Surname (advisor)},
     year={2025}
 }
 ```
